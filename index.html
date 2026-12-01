@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rasterung – AM / FM / AM+FM</title>
+<script src="p5.min.js"></script>
+<style>
+  :root{
+  --bg:#ffffff;
+  --panel:#ffffff;
+  --panel2:#f5f5f5;
+  --text:#111111;
+  --muted:#444444;
+  --line:#cccccc;
+  --blue:#2196f3;
+  --green:#18c45b;
+  --purple:#b15cff;
+}
+  *{box-sizing:border-box}
+  body{
+    margin:0; 6 :var(--bg); color:var(--text);
+    font-family:Arial,Helvetica,sans-serif;
+  }
+  .app{display:flex; min-height:100vh}
+  aside{
+    width:310px; flex:0 0 310px; padding:16px;
+    background:var(--panel); border-right:1px solid var(--line);
+    overflow:auto;
+  }
+  h1{font-size:21px;margin:0 0 18px}
+  h2{font-size:14px;margin:18px 0 10px}
+  .drop{
+  display:block;
+  width:100%;
+  padding:14px 10px;
+  border:1px solid #999;
+  border-radius:6px;
+  text-align:center;
+  background:#f5f5f5;
+  color:#111;
+  cursor:pointer;
+}
+  .drop:hover{
+  background:#e5e5e5;
+}
+  input[type=file]{display:none}
+  .filename{font-size:12px;color:var(--muted);margin-top:8px;word-break:break-all}
+  .mode{
+    display:block;padding:8px 4px;color:var(--muted);cursor:pointer;font-size:14px
+  }
+  .mode input{margin-right:8px;accent-color:var(--blue)}
+  .mode.am strong{color:#40a8ff}.mode.fm strong{color:#39df73}.mode.mix strong{color:#c77aff}
+  .control{margin:13px 0}
+  .control label{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px}
+  .control input[type=number]{
+    width:75px;background:#111417;color:#fff;border:1px solid #4a5055;
+    border-radius:4px;padding:5px;text-align:right
+  }
+  input[type=range]{width:100%;accent-color:var(--blue)}
+  .hint{font-size:11px;color:var(--muted);line-height:1.35;margin-top:3px}
+  .check {
+  display: block;
+  margin: 10px 0;
+  font-size: 13px;
+  color: var(--muted); /* Wechsel von #ddd zu var(--muted) für ein dunkleres/dezenteres Grau */
+}
+
+  .check input{margin-right:8px;accent-color:var(--blue)}
+  button{
+    border:0;border-radius:5px;padding:11px 13px;color:white;cursor:pointer;
+    font-size:13px;margin:3px 2px 3px 0
+  }
+  #renderBtn{background:#1976d2}.download{background:#16a85b}.reset{background:#555d63;width:100%;margin-top:8px}
+  button:disabled{opacity:.45;cursor:default}
+  main{flex:1;min-width:0;padding:14px}
+  .topbar{
+    display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;
+    color:var(--muted);font-size:12px
+  }
+  #status{font-size:12px;color:#ddd}
+  .preview{
+    background:#fff;color:#111;border-radius:5px;overflow:auto;
+    min-height:360px;display:flex;align-items:center;justify-content:center;
+  }
+  canvas{display:block;max-width:100%;height:auto}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .card{background:var(--panel2);padding:14px;border-radius:5px;min-height:125px}
+  .card h3{font-size:14px;margin:0 0 8px}.card p {
+  font-size: 12px;
+  color: #333333; /* Wechsel von #d0d5d8 zu #8e969c */
+  line-height: 1.45;
+  margin: 0;
+}
+  .amc h3{color:#40a8ff}.fmc h3{color:#39df73}.mixc h3{color:#c77aff}
+  .footer{font-size:11px;color:#8e969c;margin-top:10px}
+  @media(max-width:850px){
+    .app{display:block} aside{width:100%;border-right:0;border-bottom:1px solid var(--line)}
+    main{padding:8px}.cards{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Rasterung – AM/FM/AM+FM</h1>
+
+  <img src="raster.jpg" style="width: 100%; height: auto; max-width: 400px;">
+
+
+  <h2>1. Bild laden</h2>
+  <label class="drop" for="fileInput">Bild auswählen</label>
+  <input id="fileInput" type="file" accept="image/*">
+  <div id="filename" class="filename">Noch kein Bild ausgewählt</div>
+
+  <h2>2. Raster-Modus</h2>
+  <label class="mode am"><input type="radio" name="mode" value="am" checked>
+    <strong>AM</strong> – Amplitudenmodulation</label>
+  <label class="mode fm"><input type="radio" name="mode" value="fm">
+    <strong>FM</strong> – Frequenzmodulation</label>
+  <label class="mode mix"><input type="radio" name="mode" value="mix">
+    <strong>AM+FM</strong> – variable Größe &amp; variable Abstände</label>
+
+  <h2>3. Parameter</h2>
+
+  <div class="control" id="amControl">
+    <label><span>Rasterweite AM</span><input id="amSpacing" type="number" min="2" max="200" step="1" value="12"></label>
+    <div class="hint">Abstand der festen Rasterpunkte in Pixeln.</div>
+  </div>
+
+  <div class="control">
+    <label><span>Punktgröße FM</span><input id="fmSize" type="number" min="1" max="100" step="1" value="4"></label>
+    <div class="hint">Feste Punktgröße bei FM in Pixeln.</div>
+  </div>
+
+  <div class="control" id="mixControl">
+    <label><span>Variabilität Größe</span><input id="mixSizeVar" type="number" min="0" max="1" step="0.05" value="0.55"></label>
+    <div class="hint">0 = gleiche Größe, 1 = starke Größenvariation.</div>
+  </div>
+
+  <div class="control" id="densityControl">
+    <label><span>FM Dichte</span><input id="density" type="number" min="0.1" max="3" step="0.1" value="1"></label>
+    <div class="hint">Erhöht oder verringert die Punktdichte.</div>
+  </div>
+
+  <div class="control">
+    <label><span>Zufälligkeit / Jitter</span><input id="jitter" type="number" min="0" max="1" step="0.05" value="0.75"></label>
+    <div class="hint">Unregelmäßigkeit der Punktpositionen. Bei FM standardmäßig hoch.</div>
+  </div>
+
+  <div class="control">
+    <label><span>Kontrast</span><input id="contrast" type="number" min="0.2" max="3" step="0.1" value="1"></label>
+  </div>
+
+  <label class="check"><input id="invert" type="checkbox">Invertieren</label>
+
+  <h2>4. Aktion</h2>
+  <button id="renderBtn">Rendern</button>
+  <button id="downloadBtn" class="download" disabled>Download JPG</button>
+  <button id="resetBtn" class="reset">Zurücksetzen</button>
+
+  <div class="footer">
+    Die Ausgabe wird in Originalauflösung gerendert. Der Download wird vom Android-Browser
+    im normalen Download-Ordner gespeichert.
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <span>Vorschau</span><span id="status">Bitte ein Bild auswählen.</span>
+  </div>
+  <div id="preview" class="preview"></div>
+
+  <div class="cards">
+    <div class="card amc">
+      <h3>AM – Amplitudenmodulation</h3>
+      <p>Die Punkte liegen auf einem regelmäßigen Raster. Die Helligkeit wird durch die Größe der Punkte dargestellt. Die Rasterweite wird direkt in Pixeln angegeben.</p>
+    </div>
+    <div class="card fmc">
+      <h3>FM – Frequenzmodulation</h3>
+      <p>Die Punkte sind ungefähr gleich groß. Die Helligkeit wird durch die Dichte und eine bewusst unregelmäßige Anordnung der Punkte dargestellt.</p>
+    </div>
+    <div class="card mixc">
+      <h3>AM+FM – variable Größe &amp; Abstände</h3>
+      <p>Hier werden beide Prinzipien kombiniert: Punktgröße und Punktabstände können sich entsprechend der Bildhelligkeit und der Zufallsverteilung verändern.</p>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+let sourceImg = null;
+let resultCanvas = null;
+let baseName = "bild";
+let seed = 123456;
+
+function setup(){
+  pixelDensity(1);
+  noCanvas();
+  document.getElementById("fileInput").addEventListener("change", onFile);
+  document.getElementById("renderBtn").addEventListener("click", renderImage);
+  document.getElementById("downloadBtn").addEventListener("click", downloadJPG);
+  document.getElementById("resetBtn").addEventListener("click", resetAll);
+  document.querySelectorAll('input[name="mode"]').forEach(e=>e.addEventListener("change", updateControls));
+  updateControls();
+}
+
+function onFile(ev){
+  const f = ev.target.files && ev.target.files[0];
+  if(!f) return;
+  baseName = f.name.replace(/\.[^.]+$/, "") || "bild";
+  document.getElementById("filename").textContent = f.name;
+  document.getElementById("status").textContent = "Bild wird geladen…";
+  const url = URL.createObjectURL(f);
+  loadImage(url, img => {
+    sourceImg = img;
+    URL.revokeObjectURL(url);
+    document.getElementById("status").textContent =
+      `Geladen: ${img.width} × ${img.height} px`;
+    renderImage();
+  }, () => {
+    document.getElementById("status").textContent = "Das Bild konnte nicht geladen werden.";
+  });
+}
+
+function mode(){
+  return document.querySelector('input[name="mode"]:checked').value;
+}
+
+function updateControls(){
+  const m = mode();
+  document.getElementById("amControl").style.display = (m==="am"||m==="mix") ? "block":"none";
+  document.getElementById("mixControl").style.display = m==="mix" ? "block":"none";
+  document.getElementById("densityControl").style.display = (m==="fm"||m==="mix") ? "block":"none";
+}
+
+function grayImage(img){
+  const g = createImage(img.width,img.height);
+  g.copy(img,0,0,img.width,img.height,0,0,img.width,img.height);
+  g.loadPixels();
+  for(let i=0;i<g.pixels.length;i+=4){
+    const y = 0.299*g.pixels[i] + 0.587*g.pixels[i+1] + 0.114*g.pixels[i+2];
+    g.pixels[i]=g.pixels[i+1]=g.pixels[i+2]=y;
+    g.pixels[i+3]=255;
+  }
+  g.updatePixels();
+  return g;
+}
+
+function lumAt(img,x,y){
+  x = constrain(Math.round(x),0,img.width-1);
+  y = constrain(Math.round(y),0,img.height-1);
+  const i=(x+y*img.width)*4;
+  return img.pixels[i];
+}
+
+function applyContrast(v,c){
+  return constrain(128 + (v-128)*c,0,255);
+}
+
+function seededRandom(){
+  seed = (1664525 * seed + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+function makeCanvas(w,h){
+  const c = document.createElement("canvas");
+  c.width=w; c.height=h;
+  return c;
+}
+
+function renderImage(){
+  if(!sourceImg){
+    document.getElementById("status").textContent = "Bitte zuerst ein Bild auswählen.";
+    return;
+  }
+  document.getElementById("status").textContent = "Wird gerendert…";
+  setTimeout(()=>{
+    try{
+      const img = grayImage(sourceImg);
+      const m = mode();
+      seed = 123456;
+      resultCanvas = makeCanvas(img.width,img.height);
+      const ctx=resultCanvas.getContext("2d");
+      ctx.fillStyle="white"; ctx.fillRect(0,0,img.width,img.height);
+      ctx.fillStyle="black";
+      ctx.imageSmoothingEnabled=false;
+
+      if(m==="am") renderAM(ctx,img);
+      else if(m==="fm") renderFM(ctx,img);
+      else renderMix(ctx,img);
+
+      const holder=document.getElementById("preview");
+      holder.innerHTML="";
+      const p=resultCanvas.cloneNode(false);
+      p.width=resultCanvas.width; p.height=resultCanvas.height;
+      p.style.maxWidth="100%"; p.style.height="auto";
+      p.getContext("2d").drawImage(resultCanvas,0,0);
+      holder.appendChild(p);
+
+      document.getElementById("downloadBtn").disabled=false;
+      document.getElementById("status").textContent =
+        `Fertig: ${resultCanvas.width} × ${resultCanvas.height} px`;
+    }catch(e){
+      console.error(e);
+      document.getElementById("status").textContent = "Fehler beim Rendern: " + e.message;
+    }
+  },30);
+}
+
+function renderAM(ctx,img){
+  const spacing=Math.max(2,parseInt(document.getElementById("amSpacing").value)||12);
+  const contrast=parseFloat(document.getElementById("contrast").value)||1;
+  const inv=document.getElementById("invert").checked;
+  const maxD=spacing*0.95;
+
+  img.loadPixels();
+  for(let y=spacing/2;y<img.height;y+=spacing){
+    for(let x=spacing/2;x<img.width;x+=spacing){
+      let v=applyContrast(lumAt(img,x,y),contrast);
+      if(inv) v=255-v;
+      const darkness=1-v/255;
+      const d=maxD*Math.sqrt(constrain(darkness,0,1));
+      if(d>0.15){
+        ctx.beginPath(); ctx.arc(x,y,d/2,0,Math.PI*2); ctx.fill();
+      }
+    }
+  }
+}
+
+function renderFM(ctx,img){
+  const size=Math.max(1,parseInt(document.getElementById("fmSize").value)||4);
+  const density=parseFloat(document.getElementById("density").value)||1;
+  const jitter=constrain(parseFloat(document.getElementById("jitter").value)||0,0,1);
+  const contrast=parseFloat(document.getElementById("contrast").value)||1;
+  const inv=document.getElementById("invert").checked;
+
+  img.loadPixels();
+  // Die Kandidaten sind absichtlich nur ein grobes Hilfsraster.
+  // Ihre Position wird stark zufällig verschoben, damit kein sichtbares AM-Gitter entsteht.
+  const step=Math.max(size*1.15, 2);
+  const chanceScale=constrain(density,0.1,3)*0.92;
+
+  for(let y=0;y<img.height;y+=step){
+    for(let x=0;x<img.width;x+=step){
+      let v=applyContrast(lumAt(img,x,y),contrast);
+      if(inv) v=255-v;
+      const darkness=1-v/255;
+      const p=constrain(darkness*chanceScale,0,1);
+      if(seededRandom()<p){
+        const jx=(seededRandom()-0.5)*step*jitter;
+        const jy=(seededRandom()-0.5)*step*jitter;
+        const px=x+step/2+jx, py=y+step/2+jy;
+        ctx.beginPath(); ctx.arc(px,py,size/2,0,Math.PI*2); ctx.fill();
+      }
+    }
+  }
+}
+
+function renderMix(ctx,img){
+  const spacing=Math.max(2,parseInt(document.getElementById("amSpacing").value)||12);
+  const sizeVar=constrain(parseFloat(document.getElementById("mixSizeVar").value)||0.55,0,1);
+  const density=parseFloat(document.getElementById("density").value)||1;
+  const jitter=constrain(parseFloat(document.getElementById("jitter").value)||0.75,0,1);
+  const contrast=parseFloat(document.getElementById("contrast").value)||1;
+  const inv=document.getElementById("invert").checked;
+  img.loadPixels();
+
+  // Variable Größe und variable Abstände:
+  // ein lokales Grundraster verhindert Lücken, Jitter und Ausdünnung machen die Anordnung unregelmäßig.
+  const step=Math.max(3,spacing);
+  for(let y=0;y<img.height;y+=step){
+    for(let x=0;x<img.width;x+=step){
+      let v=applyContrast(lumAt(img,x,y),contrast);
+      if(inv) v=255-v;
+      const darkness=1-v/255;
+
+      // Helle Stellen dürfen Punkte auslassen; dunkle Stellen werden dichter.
+      const p=constrain(darkness*density,0,1);
+      if(seededRandom()>p) continue;
+
+      const jx=(seededRandom()-0.5)*step*jitter;
+      const jy=(seededRandom()-0.5)*step*jitter;
+      const px=x+step/2+jx, py=y+step/2+jy;
+
+      const base=Math.max(1,step*0.65);
+      const d=base*(1-sizeVar + sizeVar*(0.15+0.85*darkness));
+      ctx.beginPath(); ctx.arc(px,py,d/2,0,Math.PI*2); ctx.fill();
+    }
+  }
+}
+
+function downloadJPG(){
+  if(!resultCanvas) return;
+  const name=baseName+"_raster.jpg";
+  resultCanvas.toBlob(blob=>{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download=name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+    document.getElementById("status").textContent =
+      `Download gestartet: ${name}`;
+  },"image/jpeg",0.95);
+}
+
+function resetAll(){
+  sourceImg=null; resultCanvas=null; seed=123456;
+  document.getElementById("fileInput").value="";
+  document.getElementById("filename").textContent="Noch kein Bild ausgewählt";
+  document.getElementById("preview").innerHTML="";
+  document.getElementById("downloadBtn").disabled=true;
+  document.getElementById("status").textContent="Bitte ein Bild auswählen.";
+  document.getElementById("amSpacing").value=12;
+  document.getElementById("fmSize").value=4;
+  document.getElementById("mixSizeVar").value=0.55;
+  document.getElementById("density").value=1;
+  document.getElementById("jitter").value=0.75;
+  document.getElementById("contrast").value=1;
+  document.getElementById("invert").checked=false;
+  document.querySelector('input[name="mode"][value="am"]').checked=true;
+  updateControls();
+}
+</script>
+</body>
+</html>
